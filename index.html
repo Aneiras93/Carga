@@ -491,6 +491,13 @@ html,body{overflow-x:clip}
 .cad .capa-up img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .cad .capa-up span{position:relative;background:rgba(245,242,236,.92);padding:6px 12px;border-radius:10px;color:var(--tx)}
 .fase-box{padding:14px;margin-top:10px}
+.enq .enq-frame{position:relative;width:100%;aspect-ratio:358/290;border-radius:16px;overflow:hidden;background:#1B1E1C;margin-top:12px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.enq .enq-frame img,.enq-frame2 img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.enq .enq-sh{position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,11,12,0) 45%,rgba(11,11,12,.6));pointer-events:none}
+.enq .enq-lb{position:absolute;left:12px;bottom:10px;color:#fff;font-size:12px;font-weight:700;letter-spacing:.04em;pointer-events:none}
+.enq-zoom{display:flex;align-items:center;gap:10px;margin-top:12px;color:var(--mut);font-weight:700}.enq-zoom input{flex:1;accent-color:var(--y)}
+.enq-mini{display:flex;align-items:center;gap:12px;margin-top:12px}.enq-frame2{position:relative;width:46%;aspect-ratio:358/200;border-radius:10px;overflow:hidden;background:#1B1E1C;flex:none}
+.enq-mini small{font-size:12px;color:var(--mut);line-height:1.35}
 .mdl{display:block;width:100%;text-align:left;margin:0;padding:14px;border:1.5px solid var(--line)}
 .mdl.on{border-color:var(--y);background:var(--yt)}
 .mdl-h{display:flex;align-items:center;gap:8px}.mdl-h b{flex:1;font-size:15px}
@@ -883,13 +890,13 @@ async function fbPersonal(){
   try{PP={...PP,...((await fbGet('perfilP'))||{})}}catch(e){}
   await carregaBanners(true);
   await fbMigrarCodigos();
-  await Promise.all(ALU.lista.map(async x=>{try{const sn=await fs.collection('contas').doc(x.id).get();if(sn.exists&&sn.data().capa)x.capa=sn.data().capa}catch(e){}}));
+  await Promise.all(ALU.lista.map(async x=>{try{const sn=await fs.collection('contas').doc(x.id).get();if(sn.exists&&sn.data().capa){x.capa=sn.data().capa;if(sn.data().capaPos)x.capaPos=sn.data().capaPos}}catch(e){}}));
 }
 async function fbAluno(key){
   const sn=await fs.collection('contas').doc(key).get();
   if(!sn.exists||sn.data().movidoPara) return false;
   const d=sn.data();
-  ALU={personal:{codigo:''},lista:[{id:key,nome:d.nome||'Aluno',capa:d.capa||''}]};
+  ALU={personal:{codigo:''},lista:[{id:key,nome:d.nome||'Aluno',capa:d.capa||'',capaPos:d.capaPos||null}]};
   BIB=(await fbGet('bib'))||BIB; fixaBase();
   try{PP={...PP,...((await fbGet('perfilP'))||{})}}catch(e){}
   await carregaBanners(false);
@@ -1123,9 +1130,30 @@ function semAluno(titulo){
   </main>`;
 }
 
+/* ============ ENQUADRAMENTO DA CAPA ============ */
+const POS0={x:50,y:30,z:1};
+const posOk=p=>p&&isFinite(p.x)&&isFinite(p.y)?{x:Math.max(0,Math.min(100,+p.x)),y:Math.max(0,Math.min(100,+p.y)),z:Math.max(1,Math.min(3,+p.z||1))}:null;
+const posStyle=p=>{p=posOk(p);if(!p)return '';return `object-position:${p.x}% ${p.y}%;transform-origin:${p.x}% ${p.y}%;transform:scale(${p.z})`};
+const imgCapa=a=>`<img src="${esc(a.capa)}" alt="" style="${posStyle(a.capaPos)}" onerror="this.remove()">`;
+function abrirEnquadrar(src,pos,nova){ui.modal={tipo:'enquadrar',src,pos:{...(posOk(pos)||POS0)},nova:!!nova};renderOv()}
+function enqAplica(){const m=ui.modal;if(!m||m.tipo!=='enquadrar')return;const st=posStyle(m.pos);document.querySelectorAll('.enq-img').forEach(i=>i.setAttribute('style',st));const z=document.getElementById('enqZoom');if(z&&+z.value!==m.pos.z)z.value=m.pos.z}
+(function(){ // arrastar e pinça no quadro de enquadramento
+  const pts=new Map();let base=null;
+  const box=()=>document.querySelector('.enq-frame');
+  document.addEventListener('pointerdown',e=>{const f=e.target.closest&&e.target.closest('.enq-frame');if(!f||!ui.modal||ui.modal.tipo!=='enquadrar')return;
+    e.preventDefault();try{f.setPointerCapture(e.pointerId)}catch(_){}pts.set(e.pointerId,{x:e.clientX,y:e.clientY});base=null});
+  document.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!ui.modal||ui.modal.tipo!=='enquadrar')return;
+    const m=ui.modal,f=box();if(!f)return;const prev=pts.get(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pts.size>=2){const [a,b]=[...pts.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(base){m.pos.z=Math.max(1,Math.min(3,base.z*d/base.d))}else base={d,z:m.pos.z};enqAplica();return}
+    const img=f.querySelector('img');const r=f.getBoundingClientRect();const nw=img.naturalWidth||1,nh=img.naturalHeight||1;
+    const k=Math.max(r.width/nw,r.height/nh);const ox=Math.max(1,nw*k*m.pos.z-r.width),oy=Math.max(1,nh*k*m.pos.z-r.height);
+    m.pos.x=Math.max(0,Math.min(100,m.pos.x-(e.clientX-prev.x)/ox*100));m.pos.y=Math.max(0,Math.min(100,m.pos.y-(e.clientY-prev.y)/oy*100));enqAplica()});
+  const fim=e=>{pts.delete(e.pointerId);if(pts.size<2)base=null};
+  document.addEventListener('pointerup',fim);document.addEventListener('pointercancel',fim);
+})();
 function vCapa(a,rotulo){
   if(!a) return '';
-  const img=a.capa?`<img src="${esc(a.capa)}" alt="" onerror="this.remove()">`:`<div class="ini">${esc(iniciais(a.nome))}</div>`;
+  const img=a.capa?imgCapa(a):`<div class="ini">${esc(iniciais(a.nome))}</div>`;
   return `<div class="capa">${img}<div class="sh"></div>
     ${!a.capa&&isP()?'<span class="tag-capa">Espaço para foto de capa</span>':''}
     <div class="tx"><small>${esc(rotulo)}</small><b><i></i>${esc(String(a.nome||'').split(' ')[0])}</b></div></div>`;
@@ -1133,7 +1161,7 @@ function vCapa(a,rotulo){
 function vCapaHoje(a,t,d){
   if(!a) return '';
   const f=fotoDe(a.id)||a.capa;
-  const img=a.capa?`<img src="${esc(a.capa)}" alt="" onerror="this.remove()">`:`<div class="ini">${esc(iniciais(a.nome))}</div>`;
+  const img=a.capa?imgCapa(a):`<div class="ini">${esc(iniciais(a.nome))}</div>`;
   const nome=esc(String(a.nome||'').split(' ')[0]);
   let corpo;
   if(A) corpo=`<small>Treino em andamento</small><h2>${esc(A.nome)}</h2><p>Começou às ${new Date(A.inicio).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</p>
@@ -1447,7 +1475,7 @@ function abrirCadastro(id){
   const a=id?alunoById(id):null, p=id?(PROG[id]||progVazio()):null;
   const fx=n=>{const f=p&&p.fases&&p.fases[String(n)]||{};const tipo=f.tipo||(f.nome&&TIPOS_FASE[f.nome]!==undefined?f.nome:(f.nome&&!/^Fase \d$/.test(f.nome)?'Personalizada':(n===1?'Adaptação':'Hipertrofia')));
     return {tipo,custom:tipo==='Personalizada'?(f.nome||''):'',semanas:+f.semanas||2,nota:f.nota!==undefined&&f.nota!==''?f.nota:TIPOS_FASE[tipo]||''}};
-  ui.cad={id:id||null,nome:a?a.nome:'',whats:a?(a.whats||''):'',codigo:a?a.codigo:sugereCodigo(''),capa:a?(a.capa||''):'',capaNova:false,
+  ui.cad={id:id||null,nome:a?a.nome:'',whats:a?(a.whats||''):'',codigo:a?a.codigo:sugereCodigo(''),capa:a?(a.capa||''):'',capaPos:a&&a.capaPos?{...a.capaPos}:null,capaNova:false,
     objetivos:a?[...(a.objetivos||[])]:[],base:'',modelo:'',f1:fx(1),f2:fx(2),inicio:p&&p.inicio?p.inicio:(id?'':proxSegunda()),auto:p?p.autoFase!==false:true};
   ui.view='cadastro';window.scrollTo(0,0);render();
 }
@@ -1470,8 +1498,8 @@ function vCadastro(){
     </div></header>
     <main class="wrap cad" style="padding-bottom:130px">
     <div class="sec"><div class="lbl" style="margin-top:0">Foto de capa</div>
-      <button type="button" class="capa-up" data-a="cadCapa">${c.capa?`<img src="${c.capa}" alt="">`:''}<span>${c.capa?'Trocar foto':'Adicionar foto de capa'}</span></button>
-      ${c.capa?`<button type="button" class="link" style="color:var(--mut)" data-a="cadCapaRem">Remover foto</button>`:'<p style="font-size:12px;color:var(--dim);margin-top:6px">Aparece no topo da tela inicial do aluno. Foto horizontal, com o rosto mais pra cima.</p>'}
+      <button type="button" class="capa-up" data-a="cadCapa">${c.capa?`<img src="${c.capa}" alt="" style="${posStyle(c.capaPos)}">`:''}<span>${c.capa?'Trocar foto':'Adicionar foto de capa'}</span></button>
+      ${c.capa?`<div style="display:flex;gap:18px;margin-top:4px"><button type="button" class="link" data-a="cadEnq">Ajustar enquadramento</button><button type="button" class="link" style="color:var(--mut)" data-a="cadCapaRem">Remover foto</button></div>`:'<p style="font-size:12px;color:var(--dim);margin-top:6px">Aparece no topo da tela inicial do aluno. Foto horizontal, com o rosto mais pra cima.</p>'}
       <input type="file" id="cadCapaIn" accept="image/*" hidden></div>
     <div class="sec"><div class="lbl" style="margin-top:0">Dados</div>
       <label><span class="fl">Nome</span><input class="inp" data-f="cad" data-k="nome" placeholder="Nome do aluno" value="${esc(c.nome)}"></label>
@@ -1508,7 +1536,7 @@ async function salvarCadastro(){
   let id=c.id;
   if(id){
     const a=alunoById(id); a.nome=nome; a.whats=String(c.whats||'').trim(); a.objetivos=[...c.objetivos]; if(!FB)a.codigo=cod;
-    if(c.capaNova) a.capa=c.capa;
+    if(c.capaNova){a.capa=c.capa;a.capaPos=c.capa&&c.capaPos?{...c.capaPos}:null;if(!a.capaPos)delete a.capaPos}
     const p=PROG[id]||(PROG[id]=progVazio()); aplica(p);
     persist('alunos'); persist('prog:'+id);
   } else {
@@ -1517,11 +1545,11 @@ async function salvarCadastro(){
     if(c.modelo&&modeloById(c.modelo)){p.treinos=treinosDoModelo(modeloById(c.modelo))}
     else if(c.base&&PROG[c.base]){p=clone(PROG[c.base]);p.faseAtiva=1;p.treinos.forEach(t=>{t.id=uid();t.atualizadoEm=Date.now();t.exercicios.forEach(x=>{x.uid=uid();x.carga=''})})}
     aplica(p); PROG[id]=p; HIST[id]=histVazio();
-    ALU.lista.push({id,nome,codigo:cod,whats:String(c.whats||'').trim(),objetivos:[...c.objetivos],criadoEm:Date.now(),capa:c.capa||''});
+    ALU.lista.push({id,nome,codigo:cod,whats:String(c.whats||'').trim(),objetivos:[...c.objetivos],criadoEm:Date.now(),capa:c.capa||'',...(c.capa&&c.capaPos?{capaPos:{...c.capaPos}}:{})});
     persist('alunos'); persist('prog:'+id); persist('hist:'+id);
     ouvir('hist:'+id,d=>{HIST[id]=d;fixaHist(d);if(ui.alunoSel===id)foco(id);if(ui.view!=='editor')render()});
   }
-  if(c.capaNova&&FB&&fs){try{await fs.collection('contas').doc(id).set({capa:c.capa||''},{merge:true})}catch(e){toast('Não foi possível salvar a foto')}}
+  if(c.capaNova&&FB&&fs){try{await fs.collection('contas').doc(id).set({capa:c.capa||'',capaPos:c.capa&&c.capaPos?c.capaPos:null},{merge:true})}catch(e){toast('Não foi possível salvar a foto')}}
   const novo=!c.id; ui.cad=null;
   acts.abrirAluno({id});
   if(novo){ui.modal={tipo:'msgAluno',id,novo:true};renderOv()} else toast('Aluno atualizado');
@@ -1922,6 +1950,15 @@ function vModal(){
     <div class="col"><a class="btn wa full" href="${esc(waLink(a))}" target="_blank" rel="noopener">Enviar no WhatsApp</a>
     <button class="btn dark full" data-a="copiarMsg" data-id="${a.id}">${P(IC.copy,16)} Copiar mensagem</button>
     <button class="link" style="color:var(--mut)" data-a="fecharModal">Fechar</button></div></div></div>`}
+  if(m.tipo==='enquadrar'){const st=posStyle(m.pos);
+    return `<div class="ov c"><div class="dlg enq">
+      <h3>Enquadrar foto</h3><p>Arraste a foto pra posicionar o rosto. Use os dois dedos ou a barra pra dar zoom.</p>
+      <div class="enq-frame"><img class="enq-img" src="${m.src}" alt="" draggable="false" style="${st}"><div class="enq-sh"></div><span class="enq-lb">Tela do aluno</span></div>
+      <div class="enq-zoom"><span>−</span><input type="range" id="enqZoom" data-f="enqZoom" min="1" max="3" step="0.01" value="${m.pos.z}"><span>+</span></div>
+      <div class="enq-mini"><div class="enq-frame2"><img class="enq-img" src="${m.src}" alt="" draggable="false" style="${st}"></div><small>Assim fica no painel e no card do aluno</small></div>
+      <div class="row" style="margin-top:14px"><button type="button" class="btn dark" data-a="fecharModal">Cancelar</button><button type="button" class="btn y" data-a="enqOk">Salvar</button></div>
+      <button type="button" class="link" style="width:100%;margin-top:8px;color:var(--mut)" data-a="enqCentro">Voltar ao padrão</button>
+    </div></div>`}
   if(m.tipo==='modelos'){const a=alunoById(ui.alunoSel),pf=a&&PERF[a.id]||{},sel=m.sel&&modeloById(m.sel),tem=S.treinos.length;
     return `<div class="ov" data-a="fecharModal" data-self="1"><div class="sheet">
     <div class="sheet-h"><b>Usar modelo${a?' · '+esc(a.nome):''}</b><button class="ib" data-a="fecharModal">${P(IC.x,18)}</button></div>
@@ -2102,7 +2139,10 @@ const acts = {
   cadTipo:d=>{const f=ui.cad['f'+d.n],antes=TIPOS_FASE[f.tipo]||'';f.tipo=d.v;if(!f.nota||f.nota===antes)f.nota=TIPOS_FASE[d.v]||'';render()},
   cadSem:d=>{const f=ui.cad['f'+d.n];f.semanas=Math.max(1,Math.min(16,f.semanas+(+d.d)));render()},
   cadCapa:()=>{const i=$('#cadCapaIn');i&&i.click()},
-  cadCapaRem:()=>{ui.cad.capa='';ui.cad.capaNova=true;render()},
+  cadCapaRem:()=>{ui.cad.capa='';ui.cad.capaPos=null;ui.cad.capaNova=true;render()},
+  cadEnq:()=>{const c=ui.cad;if(c&&c.capa)abrirEnquadrar(c.capa,c.capaPos,false)},
+  enqOk:()=>{const m=ui.modal,c=ui.cad;if(!m||!c)return;c.capa=m.src;c.capaPos={x:Math.round(m.pos.x*10)/10,y:Math.round(m.pos.y*10)/10,z:Math.round(m.pos.z*100)/100};c.capaNova=true;ui.modal=null;renderOv();const y=window.scrollY;render();window.scrollTo(0,y)},
+  enqCentro:()=>{ui.modal.pos={...POS0};enqAplica()},
   trocarCod:()=>{ui.modal={tipo:'trocarCod'};renderOv();setTimeout(()=>{const i=document.querySelector('#fTrocaCod [name=c1]');i&&i.focus()},50)},
   wxToggle:d=>{const i=+d.i;if(i===atualIdx())return;ui.wxOpen=ui.wxOpen||[];ui.wxOpen=ui.wxOpen.includes(i)?ui.wxOpen.filter(x=>x!==i):[...ui.wxOpen,i];render()},
   addSerie:d=>{const it=A.itens[+d.i],u=it.series[it.series.length-1]||{carga:'',reps:''};it.series.push({carga:u.carga,reps:u.reps,feito:false});lsSet('ativa',A);render()},
@@ -2149,6 +2189,7 @@ document.addEventListener('input',e=>{
   if(f==='busca'){ui.busca=el.value;$('#libList').innerHTML=listaEx(filtraEx(ui.filtro,ui.busca));return}
   if(f==='pbusca'){ui.picker.busca=el.value;$('#pickList').innerHTML=listaEx(filtraEx(ui.picker.filtro,ui.picker.busca),ui.picker.sel);return}
   if(f==='set'){A.itens[+el.dataset.i].series[+el.dataset.s][el.dataset.k]=el.value;lsSet('ativa',A);return}
+  if(f==='enqZoom'&&ui.modal&&ui.modal.tipo==='enquadrar'){ui.modal.pos.z=+el.value;enqAplica();return}
   if(f==='cadBase'&&ui.cad){ui.cad.base=el.value;if(el.value){ui.cad.modelo='';document.querySelectorAll('.mdl.on').forEach(b=>b.classList.remove('on'))}return}
   if(f==='cad'&&ui.cad){ui.cad[el.dataset.k]=el.value;if(el.dataset.k==='inicio'){const c=$('#cadCal');if(c)c.innerHTML=calTexto()}return}
   if(f==='cadF'&&ui.cad){ui.cad['f'+el.dataset.n][el.dataset.k]=el.value;if(el.dataset.k==='custom'){const c=$('#cadCal');if(c)c.innerHTML=calTexto()}return}
@@ -2177,7 +2218,7 @@ document.addEventListener('change',async e=>{
     return;
   }
   if(e.target.id==='cadCapaIn'&&e.target.files&&e.target.files[0]){
-    try{ui.cad.capa=await comprimir(e.target.files[0],1400,.8);ui.cad.capaNova=true;render()}catch(err){toast('Não consegui abrir essa foto')}
+    try{const src=await comprimir(e.target.files[0],1200,.82);e.target.value='';abrirEnquadrar(src,POS0,true)}catch(err){toast('Não consegui abrir essa foto')}
     return;
   }
   if(e.target.id==='bnIn'&&e.target.files&&e.target.files[0]){
